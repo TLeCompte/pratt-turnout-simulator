@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pratt turnout simulator — LA mayoral primary 2026</title>
+<meta name="description" content="Interactive model: how would turnout by race and gender have changed Spencer Pratt's share in the June 2026 LA mayoral primary?">
+<style>
+  :root {
+    --bg: #ffffff; --surface: #f4f3ee; --text: #1a1a18; --muted: #5f5e5a; --hint: #8a8985;
+    --border: rgba(0,0,0,0.12); --good: #0F6E56; --bad: #A32D2D;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1c1c1a; --surface: #2a2a27; --text: #edede9; --muted: #b4b2a9; --hint: #8a8985;
+            --border: rgba(255,255,255,0.14); --good: #5DCAA5; --bad: #F09595; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { font-size: 24px; font-weight: 600; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--surface); border-radius: 10px; padding: 14px 16px; }
+  .card .lbl { font-size: 13px; color: var(--muted); }
+  .card .big { font-size: 24px; font-weight: 600; }
+  .card .note { font-size: 12px; color: var(--hint); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  button { font: 13px system-ui, sans-serif; color: var(--text); background: transparent;
+           border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  button:hover { background: var(--surface); }
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px,1fr)); gap: 8px 28px; margin-bottom: 26px; }
+  .shead { font-size: 13px; font-weight: 600; color: var(--muted); grid-column: 1/-1; margin-top: 6px; }
+  .srow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .srow label { font-size: 13px; color: var(--muted); width: 150px; flex: none; }
+  .srow input { flex: 1; min-width: 60px; accent-color: #D85A30; }
+  .srow .val { font-size: 13px; font-weight: 600; min-width: 86px; text-align: right; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .legend span { display: flex; align-items: center; gap: 5px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .chartbox { position: relative; width: 100%; }
+  .sect { font-size: 13px; font-weight: 600; color: var(--muted); margin: 22px 0 6px; }
+  footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--border);
+           font-size: 13px; color: var(--hint); }
+  footer p { margin: 0 0 8px; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Could turnout have saved Spencer Pratt?</h1>
+  <p class="sub">June 2026 Los Angeles mayoral primary &middot; adjust turnout by race and gender among the city's 1.39M November-2024 voters and watch the result. Defaults reproduce the actual primary (Pratt 25.5%, eliminated).</p>
+
+  <div class="cards">
+    <div class="card"><div class="lbl">Pratt share</div><div class="big" id="prattBig">25.5%</div><div class="note" id="prattDelta">&plusmn;0.0 vs actual</div></div>
+    <div class="card"><div class="lbl">Pratt finishes</div><div class="big" id="rank">3rd</div><div class="note" id="runoff">eliminated in primary</div></div>
+    <div class="card"><div class="lbl">Scenario turnout</div><div class="big" id="totVotes">847k</div><div class="note" id="totPct">61% of 2024 voters</div></div>
+  </div>
+
+  <div class="presets">
+    <button onclick="preset('primary')">June 2026 primary</button>
+    <button onclick="preset('full24')">Full 2024 electorate</button>
+    <button onclick="preset('whitemale')">White + male surge</button>
+    <button onclick="preset('latinoblack')">Latino + Black surge</button>
+  </div>
+
+  <div class="sliders" id="sliders">
+    <div class="shead">Turnout, as share of each group's 2024 voters</div>
+  </div>
+
+  <div class="legend" id="candLegend"></div>
+  <div class="chartbox" style="height:230px;"><canvas id="candChart" role="img" aria-label="Simulated candidate vote shares"></canvas></div>
+
+  <div class="sect">Who the electorate is</div>
+  <div class="legend">
+    <span><span class="sw" style="background:#7F77DD"></span>White NH</span>
+    <span><span class="sw" style="background:#1D9E75"></span>Latino</span>
+    <span><span class="sw" style="background:#D4537E"></span>Black</span>
+    <span><span class="sw" style="background:#EF9F27"></span>Asian</span>
+    <span><span class="sw" style="background:#888780"></span>Other</span>
+  </div>
+  <div class="chartbox" style="height:150px;"><canvas id="compChart" role="img" aria-label="Racial composition of simulated electorate vs full 2024 electorate"></canvas></div>
+
+  <div class="sect">Sensitivity: change in Pratt's share if a group's turnout rises 10 points from the current scenario</div>
+  <div class="chartbox" style="height:300px;"><canvas id="tornChart" role="img" aria-label="Sensitivity of Pratt share to 10 point turnout increases by group"></canvas></div>
+
+  <footer>
+    <p>Model: precinct-level results for the June 2026 LA mayoral primary (LA County RR/CC Statement of Votes Cast, raked to the official count as of June 9, 97.4% reported) joined to certified November 2024 presidential results and ACS citizen voting-age population allocated to precincts by area. Group support rates are ecological estimates (simplex-constrained regression across 570 geographic units, calibrated to exact citywide totals): Pratt &asymp; 36% White NH &middot; 22% Asian &middot; 18% Latino &middot; 10% Black.</p>
+    <p>Caveats: ecological inference, not individual ballots; the Black-voter rate is weakly identified (1&ndash;19% across regularization choices, headline outputs move &le;0.4pt); gender effects are assumption-driven (no precinct-level gender data exists) &mdash; the gender-gap slider is the assumption. Trump's certified 2024 share in the City of LA was 26.5%; modeling Pratt onto the full 2024 electorate yields 24.9&ndash;25.7% across specifications.</p>
+  </footer>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const G = [
+  {k:'white', label:'White, non-Hispanic', E:552326, f:64, rates:[0.36280,0.27099,0.29434]},
+  {k:'hisp',  label:'Latino',              E:466763, f:58, rates:[0.17725,0.38567,0.27311]},
+  {k:'black', label:'Black',               E:143916, f:58, rates:[0.10275,0.58672,0.22811]},
+  {k:'asian', label:'Asian',               E:171791, f:61, rates:[0.21850,0.28357,0.36094]},
+  {k:'other', label:'Other / mixed',       E:58277,  f:62, rates:[0.23533,0.35054,0.30510]}
+];
+const M = 0.4707, ACTUAL = 25.51, TOTAL24 = 1393074;
+const sl = document.getElementById('sliders');
+G.forEach((g,i) => {
+  sl.insertAdjacentHTML('beforeend',
+   `<div class="srow"><label for="r${i}">${g.label}</label>
+      <input type="range" id="r${i}" min="0" max="100" step="1" value="${g.f}" aria-label="${g.label} turnout as percent of their 2024 voters"/>
+      <span class="val" id="r${i}v"></span></div>`);
+});
+sl.insertAdjacentHTML('beforeend',
+ `<div class="shead">Gender adjustments</div>
+  <div class="srow"><label for="um">Men: turnout &times;</label>
+    <input type="range" id="um" min="50" max="150" step="1" value="100" aria-label="Male turnout multiplier percent"/><span class="val" id="umv"></span></div>
+  <div class="srow"><label for="uf">Women: turnout &times;</label>
+    <input type="range" id="uf" min="50" max="150" step="1" value="100" aria-label="Female turnout multiplier percent"/><span class="val" id="ufv"></span></div>
+  <div class="srow"><label for="gap">Assumed gender gap</label>
+    <input type="range" id="gap" min="0" max="25" step="1" value="10" aria-label="Assumed gender gap in Pratt support, percent"/><span class="val" id="gapv"></span></div>`);
+
+const $ = id => document.getElementById(id);
+function getState(){
+  return { r: G.map((g,i)=>+$('r'+i).value), um:+$('um').value, uf:+$('uf').value, gap:+$('gap').value };
+}
+function engine(st){
+  let v=[0,0,0,0], tot=0;
+  G.forEach((g,i)=>{
+    const p=g.rates[0], rest=1-p;
+    [[M, st.um, 1+st.gap/100],[1-M, st.uf, 1-(st.gap/100)*M/(1-M)]].forEach(([sx,u,adj])=>{
+      const W=g.E*sx*(st.r[i]/100)*(u/100);
+      let pr=Math.min(p*adj, 0.99);
+      const sc=(1-pr)/rest;
+      const b=g.rates[1]*sc, rm=g.rates[2]*sc, ot=(1-pr-b-rm);
+      v[0]+=W*pr; v[1]+=W*b; v[2]+=W*rm; v[3]+=W*ot; tot+=W;
+    });
+  });
+  return { shares: v.map(x=>x/tot*100), tot };
+}
+const fmtK = n => n>=1e6 ? (n/1e6).toFixed(2)+'M' : Math.round(n/1000)+'k';
+const CC = ['#D85A30','#7F77DD','#1D9E75','#B4B2A9'];
+const CN = ['Pratt','Bass','Raman','All others'];
+let candChart, compChart, tornChart;
+
+function update(){
+  const st = getState();
+  G.forEach((g,i)=>{ $('r'+i+'v').textContent = st.r[i]+'% · '+fmtK(g.E*st.r[i]/100); });
+  $('umv').textContent = st.um+'%'; $('ufv').textContent = st.uf+'%';
+  $('gapv').textContent = '±'+(st.gap/2).toFixed(0)+' pts';
+  const {shares, tot} = engine(st);
+  const d = shares[0]-ACTUAL;
+  $('prattBig').textContent = shares[0].toFixed(1)+'%';
+  $('prattDelta').textContent = (d>=0?'+':'−')+Math.abs(d).toFixed(1)+' pts vs actual';
+  $('prattDelta').style.color = Math.abs(d)<0.05 ? 'var(--hint)' : (d>0 ? 'var(--good)' : 'var(--bad)');
+  const rank = 1 + (shares[1]>shares[0]) + (shares[2]>shares[0]);
+  $('rank').textContent = ['1st','2nd','3rd'][rank-1];
+  $('runoff').textContent = rank<=2 ? 'advances to runoff' : 'eliminated in primary';
+  $('runoff').style.color = rank<=2 ? 'var(--good)' : 'var(--bad)';
+  $('totVotes').textContent = fmtK(tot);
+  $('totPct').textContent = Math.round(tot/TOTAL24*100)+'% of 2024 voters';
+  $('candLegend').innerHTML = CN.map((n,i)=>`<span><span class="sw" style="background:${CC[i]}"></span>${n} ${shares[i].toFixed(1)}%</span>`).join('');
+  if(!candChart) return;
+  candChart.data.datasets[0].data = shares.map(x=>+x.toFixed(2));
+  candChart.update('none');
+  const compRow = G.map((g,i)=> g.E*(st.r[i]/100)*(M*st.um/100+(1-M)*st.uf/100));
+  const cTot = compRow.reduce((a,b)=>a+b,0);
+  compChart.data.datasets.forEach((ds,i)=>{ ds.data=[+(compRow[i]/cTot*100).toFixed(1), +(G[i].E/TOTAL24*100).toFixed(1)]; });
+  compChart.update('none');
+  const base = shares[0];
+  const deltas = G.map((g,i)=>{
+    const s2={...st, r:st.r.slice()}; s2.r[i]=Math.min(100, s2.r[i]+10);
+    return engine(s2).shares[0]-base;
+  });
+  const s3={...st, um:Math.min(150,st.um+10)}, s4={...st, uf:Math.min(150,st.uf+10)};
+  deltas.push(engine(s3).shares[0]-base, engine(s4).shares[0]-base);
+  tornChart.data.datasets[0].data = deltas.map(x=>+x.toFixed(2));
+  tornChart.data.datasets[0].backgroundColor = deltas.map(x=> x>=0 ? '#D85A30' : '#888780');
+  tornChart.update('none');
+}
+['r0','r1','r2','r3','r4','um','uf','gap'].forEach(id=> $(id).addEventListener('input', update));
+function preset(p){
+  const set=(id,v)=>{ $(id).value=v; };
+  if(p==='primary'){ G.forEach((g,i)=>set('r'+i,g.f)); set('um',100); set('uf',100); }
+  if(p==='full24'){ G.forEach((g,i)=>set('r'+i,100)); set('um',100); set('uf',100); }
+  if(p==='whitemale'){ set('r0',100); set('r1',58); set('r2',58); set('r3',61); set('r4',62); set('um',120); set('uf',90); }
+  if(p==='latinoblack'){ set('r0',64); set('r1',100); set('r2',100); set('r3',61); set('r4',62); set('um',100); set('uf',100); }
+  update();
+}
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const tickColor = dark ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.6)';
+const gridColor = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+candChart = new Chart($('candChart'), {
+  type:'bar',
+  data:{ labels:CN, datasets:[{ data:[25.5,34.3,29.0,11.2], backgroundColor:CC, borderWidth:0 }]},
+  options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>c.parsed.x.toFixed(1)+'%'}}},
+    scales:{ x:{min:0,max:50,ticks:{color:tickColor,callback:v=>v+'%'},grid:{color:gridColor}}, y:{ticks:{color:tickColor},grid:{display:false}} } }
+});
+compChart = new Chart($('compChart'), {
+  type:'bar',
+  data:{ labels:['Your scenario','Full 2024 electorate'],
+    datasets:G.map((g,i)=>({ label:g.label, data:[0,0], backgroundColor:['#7F77DD','#1D9E75','#D4537E','#EF9F27','#888780'][i], borderWidth:0 })) },
+  options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.parsed.x.toFixed(1)+'%'}}},
+    scales:{ x:{stacked:true,min:0,max:100,ticks:{color:tickColor,callback:v=>v+'%'},grid:{color:gridColor}}, y:{stacked:true,ticks:{color:tickColor},grid:{display:false}} } }
+});
+tornChart = new Chart($('tornChart'), {
+  type:'bar',
+  data:{ labels:[...G.map(g=>g.label),'Men ×+10%','Women ×+10%'], datasets:[{ data:[0,0,0,0,0,0,0], backgroundColor:'#888780', borderWidth:0 }]},
+  options:{ indexAxis:'y', responsive:true, maintainAspectRatio:false, animation:false,
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>(c.parsed.x>=0?'+':'')+c.parsed.x.toFixed(2)+' pts Pratt'}}},
+    scales:{ x:{ticks:{color:tickColor,callback:v=>(v>0?'+':'')+v+' pts'},grid:{color:gridColor}}, y:{ticks:{color:tickColor},grid:{display:false}} } }
+});
+update();
+</script>
+</body>
+</html>
